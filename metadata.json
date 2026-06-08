@@ -1,0 +1,6 @@
+{
+  "name": "Reprodutor de Chamadas HMMB",
+  "description": "Painel de controle e reprodutor de áudios e voz para chamados de enfermeiros, médicos, pacientes e avisos de som do Hospital Municipal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
