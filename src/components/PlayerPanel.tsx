@@ -151,6 +151,7 @@ export default function PlayerPanel() {
     speechText?: string;
     playChime?: boolean;
     useTts?: boolean;
+    audioData?: string;
   }) => {
     // 1. Stop current
     stopAllPlayback();
@@ -158,6 +159,7 @@ export default function PlayerPanel() {
     const title = data.title || 'Anúncio Personalizado';
     const filename = data.filename || '';
     const speechText = data.speechText || '';
+    const audioData = data.audioData || '';
     const shouldChime = data.playChime !== undefined ? data.playChime : playPreChime;
     const forceTts = data.useTts !== undefined ? data.useTts : useForceTts;
 
@@ -176,7 +178,8 @@ export default function PlayerPanel() {
 
     // Sequence function
     const playTargetAudio = () => {
-      if (forceTts || !filename || filename === 'silencio.mp3' || filename === 'campainha.mp3') {
+      // Force TTS if directed, or if we have neither a preset file nor custom audioData
+      if (forceTts || (!filename && !audioData) || filename === 'silencio.mp3' || filename === 'campainha.mp3') {
         // Run Voice TTS
         if (speechText) {
           setCurrentAudio({
@@ -205,14 +208,14 @@ export default function PlayerPanel() {
           setCurrentAudio({
             id: data.audioId,
             title,
-            filename,
+            filename: filename || 'custom_upload.mp3',
             speechText,
             mode: 'file',
           });
           setStatusText('Carregando');
           addToHistory(title, 'file');
 
-          audioRef.current.src = filename;
+          audioRef.current.src = audioData || filename;
           audioRef.current.currentTime = 0;
 
           audioRef.current.play()
@@ -227,7 +230,7 @@ export default function PlayerPanel() {
               }
             })
             .catch((err) => {
-              console.warn(`File ${filename} not found or play blocked. Falling back to synthetic voice. Error:`, err);
+              console.warn(`File playback failed or play blocked. Falling back to synthetic voice. Error:`, err);
               // Automatic intelligent speech fallback if MP3 fails to load/exists!
               if (speechText) {
                 setStatusText('Falando Anúncio');

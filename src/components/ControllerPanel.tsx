@@ -20,7 +20,9 @@ import {
   FileText,
   UserCheck,
   CheckCircle,
-  HelpCircle
+  HelpCircle,
+  Trash2,
+  Upload
 } from 'lucide-react';
 
 export default function ControllerPanel() {
@@ -39,6 +41,119 @@ export default function ControllerPanel() {
   const [customRole, setCustomRole] = useState<string>('Médico');
   const [customTarget, setCustomTarget] = useState<string>('');
   const [customPlace, setCustomPlace] = useState<string>('Consultório do Pronto Socorro');
+
+  // Custom uploaded audios state
+  const [customAudios, setCustomAudios] = useState<AudioItem[]>(() => {
+    try {
+      const stored = localStorage.getItem('hmmb_custom_audios');
+      return stored ? JSON.parse(stored) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+
+  // Drag and drop states
+  const [dragActive, setDragActive] = useState<boolean>(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string>('');
+  const [uploadedBase64, setUploadedBase64] = useState<string>('');
+  const [newAudioTitle, setNewAudioTitle] = useState<string>('');
+  const [newAudioCategory, setNewAudioCategory] = useState<'geral' | 'alerta' | 'urgencia' | 'equipe' | 'pacientes'>('geral');
+  const [newAudioSpeech, setNewAudioSpeech] = useState<string>('');
+  const [newAudioDesc, setNewAudioDesc] = useState<string>('');
+
+  // Persist custom audios list to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('hmmb_custom_audios', JSON.stringify(customAudios));
+    } catch (e) {
+      console.error('Error saving custom audios', e);
+    }
+  }, [customAudios]);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+  };
+
+  const handleFileDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      processAudioFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      processAudioFile(e.target.files[0]);
+    }
+  };
+
+  const processAudioFile = (file: File) => {
+    if (!file.type.startsWith('audio/') && !file.name.endsWith('.mp3')) {
+      alert('Por favor, envie apenas arquivos de áudio .mp3');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      if (event.target?.result) {
+        setUploadedBase64(event.target.result as string);
+        setUploadedFileName(file.name);
+        const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]/g, " ");
+        setNewAudioTitle(cleanName.charAt(0).toUpperCase() + cleanName.slice(1));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveCustomAudio = () => {
+    if (!uploadedBase64 || !newAudioTitle.trim()) return;
+
+    const newItem: AudioItem = {
+      id: 'custom_' + Date.now(),
+      title: newAudioTitle,
+      filename: uploadedFileName || 'custom_upload.mp3',
+      category: newAudioCategory,
+      description: newAudioDesc.trim() || 'Áudio personalizado transmitido via arquivo local',
+      speechText: newAudioSpeech.trim(),
+      color: getCategoryColor(newAudioCategory),
+      audioData: uploadedBase64
+    };
+
+    setCustomAudios(prev => [newItem, ...prev]);
+    
+    // Clear form
+    setUploadedBase64('');
+    setUploadedFileName('');
+    setNewAudioTitle('');
+    setNewAudioSpeech('');
+    setNewAudioDesc('');
+  };
+
+  const handleDeleteCustomAudio = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation(); // Avoid triggering play
+    setCustomAudios(prev => prev.filter(item => item.id !== id));
+  };
+
+  const getCategoryColor = (cat: string) => {
+    switch (cat) {
+      case 'urgencia': return 'rose';
+      case 'alerta': return 'amber';
+      case 'equipe': return 'indigo';
+      case 'pacientes': return 'teal';
+      default: return 'blue';
+    }
+  };
 
   const broadcastChannelRef = useRef<BroadcastChannel | null>(null);
 
@@ -94,6 +209,7 @@ export default function ControllerPanel() {
         volume: isMuted ? 0 : volume,
         playChime: playChimePref,
         useTts: useForceTtsPref,
+        audioData: item.audioData,
         timestamp: Date.now()
       };
       
@@ -153,18 +269,20 @@ export default function ControllerPanel() {
     setCustomText(presetText);
   };
 
+  const fullAudioList = [...AUDIO_LIST, ...customAudios];
+
   // Categories translation and styling
   const categories = [
-    { value: 'todos', label: 'Todos os Áudios', count: AUDIO_LIST.length },
-    { value: 'geral', label: 'Gerais', count: AUDIO_LIST.filter(a => a.category === 'geral').length },
-    { value: 'alerta', label: 'Alertas', count: AUDIO_LIST.filter(a => a.category === 'alerta').length },
-    { value: 'urgencia', label: 'Urgências', count: AUDIO_LIST.filter(a => a.category === 'urgencia').length },
-    { value: 'equipe', label: 'Equipe de Plantão', count: AUDIO_LIST.filter(a => a.category === 'equipe').length },
-    { value: 'pacientes', label: 'Pacientes & Sala de Espera', count: AUDIO_LIST.filter(a => a.category === 'pacientes').length },
+    { value: 'todos', label: 'Todos os Áudios', count: fullAudioList.length },
+    { value: 'geral', label: 'Gerais', count: fullAudioList.filter(a => a.category === 'geral').length },
+    { value: 'alerta', label: 'Alertas', count: fullAudioList.filter(a => a.category === 'alerta').length },
+    { value: 'urgencia', label: 'Urgências', count: fullAudioList.filter(a => a.category === 'urgencia').length },
+    { value: 'equipe', label: 'Equipe de Plantão', count: fullAudioList.filter(a => a.category === 'equipe').length },
+    { value: 'pacientes', label: 'Pacientes & Sala de Espera', count: fullAudioList.filter(a => a.category === 'pacientes').length },
   ];
 
   // Filter list
-  const filteredAudios = AUDIO_LIST.filter(audio => {
+  const filteredAudios = fullAudioList.filter(audio => {
     const matchesSearch = 
       audio.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
       audio.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -352,9 +470,20 @@ export default function ControllerPanel() {
                       <span className={`px-2.5 py-0.5 text-[8px] font-mono tracking-widest uppercase items-center rounded-sm border ${getBadgeColor(audio.category)}`}>
                         {audio.category.toUpperCase()}
                       </span>
-                      <span className="text-[10px] font-mono text-slate-500 group-hover:text-slate-300 transition-colors">
-                        {audio.filename}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-mono text-slate-500 group-hover:text-slate-300 transition-colors">
+                          {audio.filename}
+                        </span>
+                        {audio.id.startsWith('custom_') && (
+                          <button
+                            onClick={(e) => handleDeleteCustomAudio(audio.id, e)}
+                            className="p-1 hover:bg-red-500/20 hover:text-red-400 rounded text-slate-550 hover:text-red-500 transition-all cursor-pointer flex items-center justify-center"
+                            title="Remover comunicado personalizado"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <h3 className="font-display font-medium text-lg leading-tight tracking-tight text-white group-hover:text-red-400 transition-colors">
@@ -599,6 +728,152 @@ export default function ControllerPanel() {
               <Megaphone className="w-3.5 h-3.5" />
               TRANSMITIR VOZ DIRETA
             </button>
+          </div>
+
+          {/* Custom MP3 local uploader */}
+          <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-6 flex flex-col space-y-5 relative overflow-hidden shadow-2xl">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-red-500 rounded-full blur-3xl opacity-5 pointer-events-none"></div>
+            <div>
+              <div className="text-xs font-black uppercase tracking-[0.2em] text-red-500 flex items-center gap-2">
+                <Upload className="w-4 h-4 text-red-500" />
+                DASHBOARD_UPLOAD_MP3
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1 uppercase tracking-wider font-mono">
+                Adicionar e Transmitir arquivos .mp3
+              </p>
+            </div>
+
+            {/* Drag & Drop Zone */}
+            <div 
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleFileDrop}
+              onClick={() => document.getElementById('mp3-file-picker')?.click()}
+              className={`border border-dashed rounded-xl p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center space-y-3 ${
+                dragActive 
+                  ? 'border-red-500 bg-red-500/5' 
+                  : uploadedBase64 
+                    ? 'border-emerald-500/40 bg-emerald-500/5' 
+                    : 'border-white/15 hover:border-white/35 bg-white/[0.01]'
+              }`}
+              id="drag-drop-zone"
+            >
+              <input 
+                type="file" 
+                id="mp3-file-picker" 
+                accept=".mp3,audio/mpeg" 
+                onChange={handleFileSelect} 
+                className="hidden" 
+              />
+              
+              {uploadedBase64 ? (
+                <>
+                  <CheckCircle className="w-8 h-8 text-emerald-500 animate-bounce" />
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-white truncate max-w-[220px]" title={uploadedFileName}>
+                      {uploadedFileName}
+                    </p>
+                    <p className="text-[10px] font-mono text-emerald-400 font-bold uppercase tracking-widest">[ ARQUIVO CARREGADO ]</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-8 h-8 text-red-500 animate-pulse" />
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-white uppercase tracking-wider">
+                      Arraste .mp3 ou clique para selecionar
+                    </p>
+                    <p className="text-[9px] font-mono text-slate-500">
+                      Armazenado localmente no Navegador
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {uploadedBase64 && (
+              <motion.div 
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-white/[0.03] p-4 rounded-xl border border-white/10 space-y-4"
+              >
+                <span className="text-[9px] font-mono font-bold text-red-400 uppercase tracking-widest block">
+                  [ CONFIGURAR COMUNICADO ]
+                </span>
+
+                {/* Title and Category */}
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block mb-1.5 font-bold">Título do Comunicado</label>
+                    <input 
+                      type="text" 
+                      value={newAudioTitle} 
+                      onChange={(e) => setNewAudioTitle(e.target.value)} 
+                      placeholder="Ex: Alerta de Incêndio ou Aviso Geral"
+                      className="w-full text-xs bg-[#121212] text-white border border-white/10 px-3 py-2.5 rounded-lg outline-none focus:border-red-500 transition-all font-mono"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 text-xs font-mono">
+                    <div>
+                      <label className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block mb-1.5 font-bold">Categoria</label>
+                      <select
+                        value={newAudioCategory}
+                        onChange={(e) => setNewAudioCategory(e.target.value as any)}
+                        className="w-full bg-[#121212] text-white border border-white/10 px-3 py-2 rounded-lg outline-none font-mono text-[11px] h-10 cursor-pointer"
+                      >
+                        <option value="geral">Geral</option>
+                        <option value="alerta">Alerta</option>
+                        <option value="urgencia">Urgência</option>
+                        <option value="equipe">Equipe</option>
+                        <option value="pacientes">Pacientes</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block mb-1.5 font-bold">Descrição Curta</label>
+                      <input 
+                        type="text" 
+                        value={newAudioDesc} 
+                        onChange={(e) => setNewAudioDesc(e.target.value)} 
+                        placeholder="Ex: Mensagem de emergência"
+                        className="w-full text-xs bg-[#121212] text-white border border-white/10 px-3 py-2.5 rounded-lg outline-none focus:border-red-500 transition-all font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block mb-1.5 font-bold">Texto Fallback (TTS)</label>
+                    <textarea 
+                      value={newAudioSpeech} 
+                      onChange={(e) => setNewAudioSpeech(e.target.value)} 
+                      placeholder="Texto que será lido se o reprodutor nativo falhar..."
+                      rows={2}
+                      className="w-full text-xs p-3 bg-[#121212] text-white border border-white/10 rounded-lg outline-none focus:border-red-500 transition-all font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      setUploadedBase64('');
+                      setUploadedFileName('');
+                    }}
+                    className="w-1/3 py-2.5 bg-transparent hover:bg-white/5 border border-white/10 text-white font-bold uppercase tracking-widest text-[9px] rounded-full cursor-pointer transition-colors"
+                  >
+                    CANCELAR
+                  </button>
+                  <button
+                    onClick={handleSaveCustomAudio}
+                    disabled={!newAudioTitle.trim()}
+                    className="w-2/3 py-2.5 bg-red-500 hover:bg-red-650 disabled:bg-white/5 text-white disabled:text-slate-500 font-bold uppercase tracking-widest text-[9px] rounded-full cursor-pointer transition-colors"
+                  >
+                    SALVAR
+                  </button>
+                </div>
+              </motion.div>
+            )}
           </div>
 
           {/* Quick history log summary */}

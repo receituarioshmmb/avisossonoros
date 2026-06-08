@@ -6,6 +6,7 @@ export interface AudioItem {
   description: string;
   speechText: string;
   color: string; // Tailwind bg/text variations for aesthetic indicators
+  audioData?: string; // Base64 encoded MP3 content for custom uploaded files
 }
 
 export type AppMode = 'controller' | 'player';
@@ -19,6 +20,7 @@ export interface PlaybackMessage {
   volume?: number;
   playChime?: boolean;
   useTts?: boolean;
+  audioData?: string; // Base64 encoded MP3 content for custom uploaded files
   timestamp: number;
 }
 
